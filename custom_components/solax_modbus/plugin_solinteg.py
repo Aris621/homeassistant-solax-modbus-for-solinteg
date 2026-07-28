@@ -234,6 +234,15 @@ def _fw_str(wa: Any, *a: Any) -> str:
     return f"V{_bytes_str(ba[0:4])}-{_bytes_str(ba[4:8])}"
 
 
+def _evc_version_word(val: Any) -> int:
+    return int(str(int(val)), 2)
+
+
+def _evc_version_str(wa: Any, *a: Any) -> str:
+    words = list(wa) if isinstance(wa, (list, tuple)) else [(int(wa) >> 16) & 0xFFFF, int(wa) & 0xFFFF]
+    return f"V00.00.{_evc_version_word(words[0]):02d}.{_evc_version_word(words[1]):02d}"
+
+
 _mppt_dd = {0: "off", 0x7FFF: "on"}  # dict uses 16 bit signed!?, 0xffff not possible
 _mppt_mask = 0xFF  # max 8 mppts
 _mppt_list = ["mppt1", "mppt2", "mppt3", "mppt4", "mppt5", "mppt6", "mppt7", "mppt8"]
@@ -260,6 +269,16 @@ def value_function_house_normal_load(initval: int, descr: Any, datadict: dict[st
     return None if v != v else v  # test nan
 
 
+def value_function_daily_energy_u32(initval: int, descr: Any, datadict: dict[str, Any]) -> float | None:
+    low = datadict.get(f"{descr.key}_low")
+    high = datadict.get(f"{descr.key}_high")
+    if low is None:
+        return None
+    if high in (None, 0, 0xFFFF):
+        return low * 0.1
+    return ((int(high) << 16) | int(low)) * 0.1
+
+
 # =================================================================================================
 
 
@@ -278,6 +297,9 @@ class SolintegModbusNumberEntityDescription(BaseModbusNumberEntityDescription):
     allowedtypes: int = field(default=ALLDEFAULT)
     register_data_type: str = field(default=REGISTER_U16)
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "unit", self.register_data_type)
+
 
 @dataclass(kw_only=True, frozen=True)
 class SolintegModbusSelectEntityDescription(BaseModbusSelectEntityDescription):
@@ -285,6 +307,9 @@ class SolintegModbusSelectEntityDescription(BaseModbusSelectEntityDescription):
 
     allowedtypes: int = field(default=ALLDEFAULT)
     register_data_type: str = field(default=REGISTER_U16)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "unit", self.register_data_type)
 
     @property
     def should_poll(self) -> bool:
@@ -313,13 +338,6 @@ BUTTON_TYPES = [
         command=0x100,
     ),
     SolintegModbusButtonEntityDescription(
-        name="Stop Full",
-        key="control_cmd_stop_full",
-        register=25008,
-        icon="mdi:alert-box",
-        command=0x404,
-    ),
-    SolintegModbusButtonEntityDescription(
         name="Start",
         key="control_cmd_start",
         register=25008,
@@ -332,20 +350,6 @@ BUTTON_TYPES = [
         register=25009,
         icon="mdi:restart",
         command=1,
-    ),
-    SolintegModbusButtonEntityDescription(
-        name="Off-grid",
-        key="control_offgrid_on",
-        register=50200,
-        icon="mdi:stop",
-        command=1,
-    ),
-    SolintegModbusButtonEntityDescription(
-        name="On-grid",
-        key="control_offgrid_off",
-        register=50200,
-        icon="mdi:play",
-        command=0,
     ),
 ]
 
@@ -580,6 +584,92 @@ NUMBER_TYPES = [
         allowedtypes=HYBRID,
         icon="mdi:import",
     ),
+    SolintegModbusNumberEntityDescription(
+        name="EVC Max Power Limit",
+        key="evc_max_power_limit",
+        register=63201,
+        fmt="i",
+        native_min_value=0,
+        native_max_value=100,
+        native_step=0.1,
+        register_data_type=REGISTER_U16,
+        mode=NumberMode.BOX,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:ev-plug-type2",
+    ),
+    SolintegModbusNumberEntityDescription(
+        name="EVC Main Breaker Current Limit",
+        key="evc_main_breaker_current_limit",
+        register=63203,
+        fmt="i",
+        native_min_value=0,
+        native_max_value=1000,
+        native_step=1,
+        register_data_type=REGISTER_U16,
+        mode=NumberMode.BOX,
+        scale=1,
+        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:current-ac",
+    ),
+    SolintegModbusNumberEntityDescription(
+        name="EVC Period 1 Start Time Packed",
+        key="evc_period_1_start_time_packed",
+        register=63251,
+        fmt="i",
+        native_min_value=0,
+        native_max_value=5947,
+        native_step=1,
+        register_data_type=REGISTER_U16,
+        mode=NumberMode.BOX,
+        scale=1,
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:clock-start",
+    ),
+    SolintegModbusNumberEntityDescription(
+        name="EVC Period 1 End Time Packed",
+        key="evc_period_1_end_time_packed",
+        register=63252,
+        fmt="i",
+        native_min_value=0,
+        native_max_value=5947,
+        native_step=1,
+        register_data_type=REGISTER_U16,
+        mode=NumberMode.BOX,
+        scale=1,
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:clock-end",
+    ),
+    SolintegModbusNumberEntityDescription(
+        name="EVC Period 2 Start Time Packed",
+        key="evc_period_2_start_time_packed",
+        register=63255,
+        fmt="i",
+        native_min_value=0,
+        native_max_value=5947,
+        native_step=1,
+        register_data_type=REGISTER_U16,
+        mode=NumberMode.BOX,
+        scale=1,
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:clock-start",
+    ),
+    SolintegModbusNumberEntityDescription(
+        name="EVC Period 2 End Time Packed",
+        key="evc_period_2_end_time_packed",
+        register=63256,
+        fmt="i",
+        native_min_value=0,
+        native_max_value=5947,
+        native_step=1,
+        register_data_type=REGISTER_U16,
+        mode=NumberMode.BOX,
+        scale=1,
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:clock-end",
+    ),
 ]
 
 # ================================= Select Declarations ============================================================
@@ -701,6 +791,66 @@ SELECT_TYPES = [
         allowedtypes=HYBRID,
         icon="mdi:dip-switch",
     ),
+    SolintegModbusSelectEntityDescription(
+        name="EVC Working Mode",
+        key="evc_working_mode",
+        register=63200,
+        option_dict={
+            1: "Stop charging",
+            2: "Fast charging",
+            3: "Green mode",
+            4: "Scheduled charging",
+        },
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:ev-station",
+    ),
+    SolintegModbusSelectEntityDescription(
+        name="EVC Period Enable Flag",
+        key="evc_period_enable_flag",
+        register=63250,
+        option_dict={
+            0: "None",
+            1: "Period 1",
+            2: "Period 2",
+            3: "Period 1+2",
+            4: "Period 3",
+            5: "Period 1+3",
+            6: "Period 2+3",
+            7: "Period 1+2+3",
+            8: "Period 4",
+            9: "Period 1+4",
+            10: "Period 2+4",
+            11: "Period 1+2+4",
+            12: "Period 3+4",
+            13: "Period 1+3+4",
+            14: "Period 2+3+4",
+            15: "Period 1+2+3+4",
+        },
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:calendar-clock",
+    ),
+    SolintegModbusSelectEntityDescription(
+        name="EVC Working Mode Period 1",
+        key="evc_working_mode_period_1",
+        register=63253,
+        option_dict={
+            2: "Fast charging",
+            3: "Green mode",
+        },
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:ev-plug-type2",
+    ),
+    SolintegModbusSelectEntityDescription(
+        name="EVC Working Mode Period 2",
+        key="evc_working_mode_period_2",
+        register=63257,
+        option_dict={
+            2: "Fast charging",
+            3: "Green mode",
+        },
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:ev-plug-type2",
+    ),
 ]
 
 # ================================= Sensor Declarations ============================================================
@@ -774,7 +924,8 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
                 "S30 Undefined",
                 "S31 Undefined",
                 "PV PLim",
-            ]
+            ],
+            "Normal"
         ),
     ),
     SolintegModbusSensorEntityDescription(
@@ -796,7 +947,8 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
                 "PV Over Voltage",
                 "Bus Voltage Fault",
                 "Inverter OverTemperature",
-            ]
+            ],
+            "Normal"
         ),
     ),
     SolintegModbusSensorEntityDescription(
@@ -816,7 +968,8 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
                 "Relay Check Fail",
                 "Internal Fan Fault",
                 "External Fan Fault",
-            ]
+            ],
+            "Normal"
         ),
     ),
     SolintegModbusSensorEntityDescription(
@@ -839,7 +992,8 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
                 "Inverter Over Freq",
                 "Inverter Over Current",
                 "Phase Order Err",
-            ]
+            ],
+            "Normal"
         ),
     ),
     SolintegModbusSensorEntityDescription(
@@ -855,7 +1009,8 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
                 "FLASH Fault",
                 "Meter Comm Fault",
                 "BMS Comm Fault",
-            ]
+            ],
+            "Normal"
         ),
     ),
     SolintegModbusSensorEntityDescription(
@@ -868,7 +1023,8 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         scale=_fn_flags(
             [
                 "BMS Comm Fault",
-            ]
+            ],
+            "Normal"
         ),
     ),
     SolintegModbusSensorEntityDescription(
@@ -894,14 +1050,24 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         register_data_type=REGISTER_U32,
     ),
     SolintegModbusSensorEntityDescription(
+        key="energy_generation_today_low",
+        register=31005,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="energy_generation_today_high",
+        register=31014,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
         name="Energy Generation Today",
         key="energy_generation_today",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         icon="mdi:solar-power",
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        register=31005,
-        scale=0.1,
+        value_function=value_function_daily_energy_u32,
+        depends_on=["energy_generation_today_low", "energy_generation_today_high"],
     ),
     SolintegModbusSensorEntityDescription(
         name="Energy AC Generation Today",
@@ -921,6 +1087,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         register=11032,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -931,6 +1098,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         register=11033,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -941,6 +1109,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         register=11034,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -951,6 +1120,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         register=11035,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
@@ -960,6 +1130,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         native_unit_of_measurement=UnitOfElectricPotential.VOLT,
         device_class=SensorDeviceClass.VOLTAGE,
         register=11038,
+        register_data_type=REGISTER_S16,
         # ignore_readerror = True,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
@@ -971,6 +1142,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
         device_class=SensorDeviceClass.CURRENT,
         register=11039,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -993,6 +1165,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.VOLTAGE,
         allowedtypes=MPPT2 | MPPT4 | MPPT6,
         register=11040,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -1004,6 +1177,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.CURRENT,
         allowedtypes=MPPT2 | MPPT4 | MPPT6,
         register=11041,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -1027,6 +1201,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.VOLTAGE,
         allowedtypes=MPPT4 | MPPT6,
         register=11042,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -1038,6 +1213,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.CURRENT,
         allowedtypes=MPPT4 | MPPT6,
         register=11043,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -1061,6 +1237,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.VOLTAGE,
         allowedtypes=MPPT4 | MPPT6,
         register=11044,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -1072,6 +1249,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.CURRENT,
         allowedtypes=MPPT4 | MPPT6,
         register=11045,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -1095,6 +1273,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.VOLTAGE,
         allowedtypes=MPPT6,
         register=11046,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -1106,6 +1285,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.CURRENT,
         allowedtypes=MPPT6,
         register=11047,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -1129,6 +1309,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.VOLTAGE,
         allowedtypes=MPPT6,
         register=11048,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -1140,6 +1321,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.CURRENT,
         allowedtypes=MPPT6,
         register=11049,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         scan_group=SCAN_GROUP_MPPT,
         icon="mdi:current-dc",
@@ -1217,17 +1399,6 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         scale=0.01,
         rounding=2,
     ),
-    # SolintegModbusSensorEntityDescription(
-    # name = "Meter Total Energy",
-    # key = "meter_total_activepower",
-    # native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR,
-    # device_class = SensorDeviceClass.ENERGY,
-    # register = 33126,
-    # unit = REGISTER_U32,
-    # scale = 0.01,
-    # rounding = 2,
-    # allowedtypes = HYBRID,
-    # ),
     SolintegModbusSensorEntityDescription(
         name="Battery Voltage",
         key="battery_voltage",
@@ -1292,6 +1463,7 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         register=33003,
+        register_data_type=REGISTER_S16,
         scale=0.1,
         allowedtypes=HYBRID,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -1334,7 +1506,6 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         register_data_type=REGISTER_STR,
         allowedtypes=HYBRID,
         icon="mdi:battery",
-        entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     SolintegModbusSensorEntityDescription(
@@ -1346,7 +1517,6 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         rounding=3,
         allowedtypes=HYBRID,
         icon="mdi:battery-heart",
-        entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     SolintegModbusSensorEntityDescription(
@@ -1355,7 +1525,6 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         native_unit_of_measurement="",
         register=33014,
         allowedtypes=HYBRID,
-        entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     SolintegModbusSensorEntityDescription(
@@ -1367,7 +1536,6 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         rounding=3,
         allowedtypes=HYBRID,
         icon="mdi:battery-heart",
-        entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     SolintegModbusSensorEntityDescription(
@@ -1376,7 +1544,6 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         native_unit_of_measurement="",
         register=33012,
         allowedtypes=HYBRID,
-        entity_registry_enabled_default=False,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     SolintegModbusSensorEntityDescription(
@@ -1424,13 +1591,25 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         allowedtypes=HYBRID,
     ),
     SolintegModbusSensorEntityDescription(
+        key="battery_charge_today_low",
+        register=31003,
+        internal=True,
+        allowedtypes=HYBRID,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="battery_charge_today_high",
+        register=31012,
+        internal=True,
+        allowedtypes=HYBRID,
+    ),
+    SolintegModbusSensorEntityDescription(
         name="Battery Charge Today",
         key="battery_charge_today",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        register=31003,
-        scale=0.1,
+        value_function=value_function_daily_energy_u32,
+        depends_on=["battery_charge_today_low", "battery_charge_today_high"],
         allowedtypes=HYBRID,
     ),
     SolintegModbusSensorEntityDescription(
@@ -1445,14 +1624,46 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         allowedtypes=HYBRID,
     ),
     SolintegModbusSensorEntityDescription(
+        key="battery_discharge_today_low",
+        register=31004,
+        internal=True,
+        allowedtypes=HYBRID,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="battery_discharge_today_high",
+        register=31013,
+        internal=True,
+        allowedtypes=HYBRID,
+    ),
+    SolintegModbusSensorEntityDescription(
         name="Battery Discharge Today",
         key="battery_discharge_today",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        register=31004,
-        scale=0.1,
+        value_function=value_function_daily_energy_u32,
+        depends_on=["battery_discharge_today_low", "battery_discharge_today_high"],
         allowedtypes=HYBRID,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="backup_energy_today_low",
+        register=31002,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="backup_energy_today_high",
+        register=31011,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="Backup Energy Today",
+        key="backup_energy_today",
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        value_function=value_function_daily_energy_u32,
+        depends_on=["backup_energy_today_low", "backup_energy_today_high"],
+        icon="mdi:home-battery",
     ),
     SolintegModbusSensorEntityDescription(
         name="Backup Power",
@@ -1471,10 +1682,20 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        register=31104,  # same as 11004??
+        register=31104,
         scale=0.1,
         register_data_type=REGISTER_U32,
         icon="mdi:home-import-outline",
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="grid_import_today_low",
+        register=31001,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="grid_import_today_high",
+        register=31010,
+        internal=True,
     ),
     SolintegModbusSensorEntityDescription(
         name="Grid Import Today",
@@ -1482,8 +1703,8 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        register=31001,
-        scale=0.1,
+        value_function=value_function_daily_energy_u32,
+        depends_on=["grid_import_today_low", "grid_import_today_high"],
         icon="mdi:home-import-outline",
     ),
     SolintegModbusSensorEntityDescription(
@@ -1492,10 +1713,20 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        register=31102,  # same as 11002??
+        register=31102,
         scale=0.1,
         register_data_type=REGISTER_U32,
         icon="mdi:home-export-outline",
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="grid_export_today_low",
+        register=31000,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="grid_export_today_high",
+        register=31009,
+        internal=True,
     ),
     SolintegModbusSensorEntityDescription(
         name="Grid Export Today",
@@ -1503,8 +1734,8 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        register=31000,
-        scale=0.1,
+        value_function=value_function_daily_energy_u32,
+        depends_on=["grid_export_today_low", "grid_export_today_high"],
         icon="mdi:home-export-outline",
     ),
     SolintegModbusSensorEntityDescription(
@@ -1519,14 +1750,44 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         icon="mdi:home",
     ),
     SolintegModbusSensorEntityDescription(
+        key="house_energy_today_low",
+        register=31006,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="house_energy_today_high",
+        register=31015,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
         name="House Energy Today",
         key="house_energy_today",
         native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
         device_class=SensorDeviceClass.ENERGY,
         state_class=SensorStateClass.TOTAL_INCREASING,
-        register=31006,
-        scale=0.1,
+        value_function=value_function_daily_energy_u32,
+        depends_on=["house_energy_today_low", "house_energy_today_high"],
         icon="mdi:home",
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="inverter_energy_today_low",
+        register=31008,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="inverter_energy_today_high",
+        register=31017,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="Inverter Energy Today",
+        key="inverter_energy_today",
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        value_function=value_function_daily_energy_u32,
+        depends_on=["inverter_energy_today_low", "inverter_energy_today_high"],
+        icon="mdi:solar-power-variant",
     ),
     SolintegModbusSensorEntityDescription(
         name="Meter Active Power L1",
@@ -1536,8 +1797,6 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         scan_group=SCAN_GROUP_MEDIUM,
         register=10994,
         register_data_type=REGISTER_S32,
-        entity_registry_enabled_default=False,
-        allowedtypes=X1 | X3,
     ),
     SolintegModbusSensorEntityDescription(
         name="Meter Active Power L2",
@@ -1570,32 +1829,6 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         register=11000,
         register_data_type=REGISTER_S32,
         scan_group=SCAN_GROUP_FAST,
-    ),
-    SolintegModbusSensorEntityDescription(
-        name="Meter Grid Import Total",
-        key="meter_grid_import_total",
-        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
-        device_class=SensorDeviceClass.ENERGY,
-        state_class=SensorStateClass.TOTAL_INCREASING,
-        register=11004,  # 0?
-        register_data_type=REGISTER_U32,
-        scale=0.01,
-        rounding=2,
-        entity_registry_enabled_default=False,
-        icon="mdi:home-import-outline",
-    ),
-    SolintegModbusSensorEntityDescription(
-        name="Meter Grid Export Total",
-        key="meter_grid_export_total",
-        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
-        device_class=SensorDeviceClass.ENERGY,
-        state_class=SensorStateClass.TOTAL_INCREASING,
-        register=11002,  # 0?
-        register_data_type=REGISTER_U32,
-        scale=0.01,
-        rounding=2,
-        entity_registry_enabled_default=False,
-        icon="mdi:home-export-outline",
     ),
     SolintegModbusSensorEntityDescription(
         name="House Total Load",  # incl. backup
@@ -1854,6 +2087,382 @@ SENSOR_TYPES: list[SolintegModbusSensorEntityDescription] = [
         allowedtypes=X3,
         icon="mdi:current-ac",
     ),
+    SolintegModbusSensorEntityDescription(
+        key="evc_working_mode",
+        register=63200,
+        scale={
+            1: "Stop charging",
+            2: "Fast charging",
+            3: "Green mode",
+            4: "Scheduled charging",
+        },
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="evc_max_power_limit",
+        register=63201,
+        register_data_type=REGISTER_U16,
+        scale=0.1,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="evc_main_breaker_current_limit",
+        register=63203,
+        register_data_type=REGISTER_U16,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="evc_period_enable_flag",
+        register=63250,
+        scale={
+            0: "None",
+            1: "Period 1",
+            2: "Period 2",
+            3: "Period 1+2",
+            4: "Period 3",
+            5: "Period 1+3",
+            6: "Period 2+3",
+            7: "Period 1+2+3",
+            8: "Period 4",
+            9: "Period 1+4",
+            10: "Period 2+4",
+            11: "Period 1+2+4",
+            12: "Period 3+4",
+            13: "Period 1+3+4",
+            14: "Period 2+3+4",
+            15: "Period 1+2+3+4",
+        },
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="evc_period_1_start_time_packed",
+        register=63251,
+        register_data_type=REGISTER_U16,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="evc_period_1_end_time_packed",
+        register=63252,
+        register_data_type=REGISTER_U16,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="evc_working_mode_period_1",
+        register=63253,
+        scale={
+            2: "Fast charging",
+            3: "Green mode",
+        },
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="evc_period_2_start_time_packed",
+        register=63255,
+        register_data_type=REGISTER_U16,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="evc_period_2_end_time_packed",
+        register=63256,
+        register_data_type=REGISTER_U16,
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        key="evc_working_mode_period_2",
+        register=63257,
+        scale={
+            2: "Fast charging",
+            3: "Green mode",
+        },
+        internal=True,
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC SN",
+        key="evc_sn",
+        register=63000,
+        register_data_type=REGISTER_STR,
+        wordcount=10,
+        newblock=True,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:ev-station",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Software Version",
+        key="evc_software_version",
+        register=63021,
+        register_data_type=REGISTER_WORDS,
+        wordcount=2,
+        scale=_evc_version_str,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:information",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Hardware Version",
+        key="evc_hardware_version",
+        register=63023,
+        register_data_type=REGISTER_U32,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:information-outline",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Min Charging Power",
+        key="evc_min_charging_power",
+        register=63025,
+        register_data_type=REGISTER_U16,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:ev-plug-type2",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Rated Charging Power",
+        key="evc_rated_charging_power",
+        register=63026,
+        register_data_type=REGISTER_U16,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:ev-plug-type2",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Characteristic",
+        key="evc_characteristic",
+        register=63027,
+        register_data_type=REGISTER_U16,
+        scale={
+            1: "1-Phase AC Charger",
+            2: "3-Phase AC Charger",
+        },
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:ev-plug-type2",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Operation Status",
+        key="evc_operation_status",
+        register=63100,
+        register_data_type=REGISTER_U16,
+        scale={
+            0: "Unplugged",
+            1: "Standby",
+            2: "Charging",
+            3: "Discharging",
+            4: "Charging finished",
+            5: "Charging fault",
+            7: "Scheduled charging",
+        },
+        icon="mdi:ev-station",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Voltage Phase A",
+        key="evc_voltage_phase_a",
+        register=63101,
+        register_data_type=REGISTER_U16,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:current-ac",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Voltage Phase B",
+        key="evc_voltage_phase_b",
+        register=63102,
+        register_data_type=REGISTER_U16,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:current-ac",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Voltage Phase C",
+        key="evc_voltage_phase_c",
+        register=63103,
+        register_data_type=REGISTER_U16,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:current-ac",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Current Phase A",
+        key="evc_current_phase_a",
+        register=63104,
+        register_data_type=REGISTER_S16,
+        scale=0.01,
+        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+        device_class=SensorDeviceClass.CURRENT,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:current-ac",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Current Phase B",
+        key="evc_current_phase_b",
+        register=63105,
+        register_data_type=REGISTER_S16,
+        scale=0.01,
+        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+        device_class=SensorDeviceClass.CURRENT,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:current-ac",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Current Phase C",
+        key="evc_current_phase_c",
+        register=63106,
+        register_data_type=REGISTER_S16,
+        scale=0.01,
+        native_unit_of_measurement=UnitOfElectricCurrent.AMPERE,
+        device_class=SensorDeviceClass.CURRENT,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:current-ac",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Power Phase A",
+        key="evc_power_phase_a",
+        register=63107,
+        register_data_type=REGISTER_S32,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:ev-plug-type2",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Power Phase B",
+        key="evc_power_phase_b",
+        register=63109,
+        register_data_type=REGISTER_S32,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:ev-plug-type2",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Power Phase C",
+        key="evc_power_phase_c",
+        register=63111,
+        register_data_type=REGISTER_S32,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:ev-plug-type2",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Power Total",
+        key="evc_power_total",
+        register=63113,
+        register_data_type=REGISTER_S32,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfPower.KILO_WATT,
+        device_class=SensorDeviceClass.POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:ev-station",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Temperature",
+        key="evc_temperature",
+        register=63115,
+        register_data_type=REGISTER_S16,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:thermometer",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Fault 1",
+        key="evc_fault_1",
+        register=63116,
+        register_data_type=REGISTER_U32,
+        scale=_fn_flags(
+            [
+                "E300 Emergency Stop",
+                "E301 Emergency Stop",
+                "E302 Grounding Fault",
+                "E303 Charge Port Door Open",
+                "E314 Communication Fault of Partial DC Power Modules",
+                "E315 Communication Fault of All DC Power Modules",
+                "E316 Over Temperature",
+                "E312 Other Faults",
+                "W303 Other Protections",
+                "E304 CP Error",
+                "E305 Meter Error",
+                "E306 Under Voltage",
+                "E307 Over Voltage",
+                "E308 Relay Sticking",
+                "E309 GFCI Protection",
+                "E310 Over Current",
+            ],
+            "Normal",
+        ),
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:alert-circle-outline",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Fault 2",
+        key="evc_fault_2",
+        register=63118,
+        register_data_type=REGISTER_U32,
+        scale=_fn_flags(
+            [
+                "E311 Communication Fault with Inverter",
+                "E313 Main Circuit Breaker Trip Protection",
+                "W304 System Overcurrent Warning",
+                "E317 EVC Power Limited for INV off-grid",
+            ],
+            "Normal",
+        ),
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:alert-circle-outline",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Charged Energy Current Cycle",
+        key="evc_charged_energy_current_cycle",
+        register=63126,
+        register_data_type=REGISTER_U16,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL,
+        icon="mdi:ev-station",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Charging Duration Current Cycle",
+        key="evc_charging_duration_current_cycle",
+        register=63127,
+        register_data_type=REGISTER_U16,
+        native_unit_of_measurement="min",
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:timer-outline",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Charged Energy Daily",
+        key="evc_charged_energy_daily",
+        register=63128,
+        register_data_type=REGISTER_U32,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:calendar-today",
+    ),
+    SolintegModbusSensorEntityDescription(
+        name="EVC Charged Energy Total",
+        key="evc_charged_energy_total",
+        register=63130,
+        register_data_type=REGISTER_U32,
+        scale=0.1,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        icon="mdi:counter",
+    ),
 ]
 
 
@@ -1882,7 +2491,7 @@ class solinteg_plugin(plugin_base):
             self.inverter_model = _model_str(model)  # as string
 
         bh, bl = model // 256, model % 256
-        invertertype = 0
+        invertertype = GEN2
         if bh in [30, 31, 32, 40, 41, 43]:
             invertertype = invertertype | HYBRID
 
@@ -2032,7 +2641,7 @@ ENERGY_DASHBOARD_MAPPING = EnergyDashboardMapping(
         # The 'house_energy_today' sensor does not provide valid information
         # on some inverters, so use riemann sum of house load power.
         EnergyDashboardSensorMapping(
-            source_key="house_load_total",
+            source_key="house_total_load",
             target_key="home_consumption_energy",
             name="Home Consumption Energy",
             use_riemann_sum=True,
@@ -2070,7 +2679,7 @@ ENERGY_DASHBOARD_MAPPING = EnergyDashboardMapping(
 plugin_instance = solinteg_plugin(
     ENERGY_DASHBOARD_MAPPING=ENERGY_DASHBOARD_MAPPING,
     plugin_name="solinteg",
-    plugin_manufacturer="Gabriel C.",
+    plugin_manufacturer="Solinteg",
     SENSOR_TYPES=SENSOR_TYPES,
     NUMBER_TYPES=NUMBER_TYPES,
     BUTTON_TYPES=BUTTON_TYPES,
