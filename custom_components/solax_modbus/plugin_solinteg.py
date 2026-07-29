@@ -234,13 +234,10 @@ def _fw_str(wa: Any, *a: Any) -> str:
     return f"V{_bytes_str(ba[0:4])}-{_bytes_str(ba[4:8])}"
 
 
-def _evc_version_word(val: Any) -> int:
-    return int(str(int(val)), 2)
-
-
 def _evc_version_str(wa: Any, *a: Any) -> str:
     words = list(wa) if isinstance(wa, (list, tuple)) else [(int(wa) >> 16) & 0xFFFF, int(wa) & 0xFFFF]
-    return f"V00.00.{_evc_version_word(words[0]):02d}.{_evc_version_word(words[1]):02d}"
+    major = str(int(words[0])).zfill(3)
+    return f"V{int(major[-3]):02d}.{int(major[-2]):02d}.{int(major[-1]):02d}.{int(words[1]):02d}"
 
 
 _mppt_dd = {0: "off", 0x7FFF: "on"}  # dict uses 16 bit signed!?, 0xffff not possible
