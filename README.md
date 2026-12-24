@@ -7,87 +7,9 @@
 
 Universal Solar Inverter over Modbus RS485 / TCP custom_component for Home Assistant
 
-**Integration 2024.09.1 and newer only supports HA 2024.9.0 and newer**
 
 * Supports Modbus over RS485 & TCP. **Please check the Docs for [Compatible RS485 Adaptors](https://homeassistant-solax-modbus.readthedocs.io/en/latest/compatible-adaptors/)**
 
-<ul>
-    <ul>
-      <li>
-       <details>
-<summary>
-Ginlong Solis
-</summary>
-
-- RHI-nK-48ES-5G Single Phase (lowercase n indicates Inverter size, ie 6kW)
-- RHI-3PnK-HVES-5G Three Phase (lowercase n indicates Inverter size, ie 10kW)
-
-</details>
-      </li>
-      <li>
-       <details>
-<summary>
-Growatt:
-</summary>
-
- - AC Battery Storage:
-   - SPA
-  
- - Hybrid:
-   - SPF - **WIP**
-   - SPH
-   - TL-XH (MIN,MOD & MID)
-  
- - PV Only:
-   - MAC
-   - MAX
-   - MID
-   - TL-X
-
-</details>
-      </li>
-      <li>
-       <details>
-<summary>
-Sofar Solar
-</summary>
-
-- HYDxxKTL-3P (plugin_sofar)
-  - Azzurro 3.3k-12KTL-V3
-  - Azzurro ZSS
-- HYDxxxxES (plugin_sofar_old)
-
-</details>
-      </li>
-      <li>
-       <details>
-<summary>
-SolaX Power
-</summary>
-
-- A1 Hybrid - **WIP**
-- Gen2 Hybrid
-- Gen3 AC, Hybrid & RetroFit
-- Gen4 Hybrid & RetroFit
-  - Qcells Q.VOLT HYB-G3-3P
-  - TIGO TSI
-- Gen5 Hybrid
-- J1 Hybrid - **WIP**
-- X1 Air/Boost/Mini Gen3 & Gen4 (Limited set of entities available)
-- X3 MEGA / FORTH Gen2 (Limited set of entities available)
-- X3 MIC / MIC PRO Gen1 & Gen2 (Limited set of entities available)
-
-</details>
-Solinteg - WIP
-
-SRNE - WIP
-
-Swatten -WIP
-
-Viessmann HINV6.0-B1
-      </li>
-    </ul>
-</ul>
 
 ## Installation
 
@@ -96,12 +18,6 @@ Viessmann HINV6.0-B1
 ## Documentation
 
 For further Documentation please refer to the [Read the Docs](https://homeassistant-solax-modbus.readthedocs.io/)
-
-## FAQ
-
-[Read the Docs - General FAQ](https://homeassistant-solax-modbus.readthedocs.io/en/latest/faq/)
- - [Read the Docs - Sofar FAQ](https://homeassistant-solax-modbus.readthedocs.io/en/latest/sofar-faq/)
- - [Read the Docs - SolaX FAQ](https://homeassistant-solax-modbus.readthedocs.io/en/latest/solax-faq/)
 
 ## Multiple Connections
 
